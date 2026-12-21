@@ -6,6 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import TabBar from './TabBar'
+import { BotNavigationContext } from '../bots/bot-navigation'
 
 const bot: Bot = {
   id: 'release-helper',
@@ -232,4 +233,16 @@ export const homeBesideActiveSideChat = defineFixture({
   store: STORE,
   setup,
   render: () => <BotHomeTabsFixture sideChats={3} activeSideIndex={0} />
+})
+
+const navigation = { bot, homeId: WORKSPACE_ID, workspaceId: WORKSPACE_ID, hostId: bot.hostId }
+export const navigatorWithManyChats = defineFixture({
+  width: 620,
+  store: { ...STORE, activeWorkspaceExecutionHostId: bot.hostId },
+  setup,
+  render: () => (
+    <BotNavigationContext.Provider value={navigation}>
+      <BotHomeTabsFixture sideChats={12} />
+    </BotNavigationContext.Provider>
+  )
 })

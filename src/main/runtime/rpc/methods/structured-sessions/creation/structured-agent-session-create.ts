@@ -73,6 +73,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
+  projectBotId?: string
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
@@ -159,6 +160,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? {
           atRest: {
             firstMessage: args.firstMessage,
+            projectBotId: args.projectBotId,
             userConversationName: args.userConversationName,
             beforeFirstMessage: args.beforeFirstMessage,
             beforeDelivery: args.beforeDelivery
@@ -295,6 +297,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
+  projectBotId?: string
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean

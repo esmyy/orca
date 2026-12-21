@@ -15,6 +15,7 @@ import { deliverBotRunResult } from './bot-run-results'
 import { rejectedSendRefusal } from '../external-conversations/external-conversation-failure'
 import { ConversationEvents } from '../external-conversations/external-conversation-events'
 import { makeTestBot } from './bot.test-fixture'
+import { createTestParams } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-create.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -105,8 +106,34 @@ function switchRecord(
   return partial as AgentSessionRecord
 }
 
-describe('bot composer harness switch default sync', () => {
-  it('syncs bot.agent, bot.launch, chatAgent, bot.json, and automations on owner Home Chat switch and lands on computer-wide account with no launchedAccount/acquiredAccount', async () => {
+describe('bot composer harness switch scope', () => {
+  it('keeps the role on its own session when two chats use the same checkout', async () => {
+    const rig = await createQueuedMessageTestRig()
+    try {
+      for (const [sessionId, projectBotId] of [
+        ['review-session', 'reviewer'],
+        ['fix-session', 'fixer']
+      ] as const) {
+        const created = await rig.host.create(
+          { callerKey: `bot:${projectBotId}` },
+          createTestParams(undefined, {}, sessionId),
+          { projectBotId }
+        )
+        expect(created.ok).toBe(true)
+      }
+      expect(rig.store.getRecord('review-session')).toMatchObject({
+        projectBotId: 'reviewer',
+        location: { workspaceId: 'workspace-1' }
+      })
+      expect(rig.store.getRecord('fix-session')).toMatchObject({
+        projectBotId: 'fixer',
+        location: { workspaceId: 'workspace-1' }
+      })
+    } finally {
+      await rig.dispose()
+    }
+  })
+  it('switches the owner Home session without changing Bot defaults or automations', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -140,7 +167,7 @@ describe('bot composer harness switch default sync', () => {
       expect(sent.ok).toBe(true)
       await eventually(() => {
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
-        expect(env.bot().agent).toBe('codex')
+        expect(env.bot().chatAgent).toBe('codex')
       })
       const switched = rig.store.getRecord('owner-home')!
 
@@ -150,12 +177,10 @@ describe('bot composer harness switch default sync', () => {
       expect(switched.launchedAccount).toBeUndefined()
       expect(switched.acquiredAccount).toBeUndefined()
 
-      // Bot defaults updated atomically; bot.launch stores model/options only (never an account).
-      expect(env.bot().agent).toBe('codex')
-      expect(env.bot().chatAgent).toBe('codex')
-      expect(env.bot().launch).toEqual({ model: 'gpt-5.4', options: { effort: 'high' } })
-      expect(env.agentChangedCalls).toHaveLength(1)
-      expect(env.agentChangedCalls[0]?.agent).toBe('codex')
+      expect(switched.defaultSwitchDismissedAt).toBeDefined()
+      expect(env.bot().agent).toBe('claude')
+      expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6', options: { effort: 'max' } })
+      expect(env.agentChangedCalls).toHaveLength(0)
 
       // Complete the running turn before switching back with no options.
       await eventually(() => {
@@ -169,7 +194,7 @@ describe('bot composer harness switch default sync', () => {
       expect(sentBack.ok).toBe(true)
       await eventually(() => {
         expect(rig.store.getRecord('owner-home')?.provider).toBe('claude')
-        expect(env.bot().agent).toBe('claude')
+        expect(env.bot().chatAgent).toBe('claude')
       })
       const switchedBack = rig.store.getRecord('owner-home')!
       expect(switchedBack.provider).toBe('claude')
@@ -178,7 +203,7 @@ describe('bot composer harness switch default sync', () => {
       expect(switchedBack.acquiredAccount).toBeUndefined()
       expect(env.bot().agent).toBe('claude')
       expect(env.bot().chatAgent).toBe('claude')
-      expect(env.bot().launch).toBeUndefined()
+      expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6', options: { effort: 'max' } })
     } finally {
       await rig.dispose()
     }

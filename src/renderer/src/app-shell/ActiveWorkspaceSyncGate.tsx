@@ -6,6 +6,7 @@ import { useSourceControlWatchConsumers } from '../components/editor/external-ch
 import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'
+import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
 import { LazyBackgroundService } from './LazyBackgroundService'
 
@@ -30,7 +31,7 @@ function ActiveWorkspaceSessionSync(): null {
 
 function BotPanelMemory(): null {
   // Above the sidebar, which Settings and other full pages unmount while navigation goes on.
-  useBotPanelMemory()
+  useBotPanelMemory(!isPairedWebClientWindow())
   return null
 }
 

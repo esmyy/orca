@@ -6,11 +6,9 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotCollapsedPreview } from './BotCollapsedPreview'
-import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from './BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
   windowScoped,
@@ -19,7 +17,6 @@ export function BotSidebarSectionHeader({
   collapseLabel,
   preview,
   toggleBots,
-  collapseAll,
   searchOpen,
   facts,
   onOpenBot,
@@ -42,7 +39,6 @@ export function BotSidebarSectionHeader({
   collapseLabel: string
   preview: { total: number; attention: number; unread: number; working: number }
   toggleBots: () => void
-  collapseAll: ReturnType<typeof useBotCollapseAll>
   searchOpen: boolean
   facts: React.ComponentProps<typeof BotCollapsedPreview>['facts']
   onOpenBot: () => void
@@ -83,11 +79,6 @@ export function BotSidebarSectionHeader({
         tooltip: collapseLabel,
         onToggle: toggleBots
       }}
-      titleAccessory={
-        !collapsed && collapseAll && !searchOpen ? (
-          <BotsCollapseAllButton collapseAll={collapseAll} />
-        ) : null
-      }
       summary={
         collapsed ? (
           <BotCollapsedPreview facts={facts} onOpenBot={onOpenBot} onRenameBot={onRenameBot} />

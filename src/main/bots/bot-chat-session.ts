@@ -258,7 +258,9 @@ export async function startBotSession(
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const { projectWorkspaceId } = input
+  const mode = projectWorkspaceId ? undefined : bot.permissionMode
+  const permissionMode = mode && newChatPermissionMode(bot.agent, mode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
   const saved = botStartOptions(settings, bot, input.background === true)
@@ -291,7 +293,8 @@ export async function startBotSession(
       expectedRuntimeFence: null,
       payloadFingerprint: ''
     },
-    worktree: botWorkspaceSelector(bot),
+    worktree: projectWorkspaceId ? `id:${projectWorkspaceId}` : botWorkspaceSelector(bot),
+    ...(projectWorkspaceId ? { projectBotId: bot.id } : {}),
     agent: bot.agent,
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),

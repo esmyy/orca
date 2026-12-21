@@ -19,6 +19,7 @@ import { withoutAgentSessionInstructionsKey } from './agent-session-instructions
 
 export type AgentSessionProviderSwitchCommit = {
   provider: StructuredAgentId
+  conversationOnly?: boolean
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
   permissionMode?: string
@@ -94,6 +95,8 @@ export function commitAgentSessionProviderSwitch(
     pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
+  // A later targetless send must not undo the explicit choice by following the Bot default.
+  const scoped = commit.conversationOnly ? { defaultSwitchDismissedAt: commit.now } : {}
   const keptStaged =
     previousStaged && previousStaged.agent !== commit.provider
       ? { stagedTargetSelection: previousStaged }
@@ -114,6 +117,7 @@ export function commitAgentSessionProviderSwitch(
     const restoredBoundary = previousHandoff.previousContextBoundary
     return {
       ...kept,
+      ...scoped,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
@@ -135,6 +139,7 @@ export function commitAgentSessionProviderSwitch(
   }
   return {
     ...kept,
+    ...scoped,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,

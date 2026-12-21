@@ -143,6 +143,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   acquiredAccount?: unknown
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
+  /** The role chosen for this project session, independent of the workspace owner. */
+  projectBotId?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
@@ -283,6 +285,8 @@ function isStoredRecordObject(value: unknown): value is Record<string, unknown> 
   return typeof value === 'object' && value !== null
 }
 
+const optionalId = (value: unknown) => value === undefined || isBoundedString(value, MAX_ID_LENGTH)
+
 function isPersistedAgentSessionObservationLease(
   lease: unknown
 ): lease is PersistedAgentSessionObservationLease {
@@ -314,12 +318,11 @@ function isPersistedAgentSessionObservationLease(
 
 /** Stored identity is independent of registrations; availability is checked only at start. */
 export function isPersistedAgentSessionObservationRecord(
-  value: unknown
-): value is PersistedAgentSessionObservationRecord {
-  if (!isStoredRecordObject(value)) {
+  record: unknown
+): record is PersistedAgentSessionObservationRecord {
+  if (!isStoredRecordObject(record)) {
     return false
   }
-  const record = value
   if (!(
     record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
     isAgentSessionId(record.sessionId) &&
@@ -330,8 +333,7 @@ export function isPersistedAgentSessionObservationRecord(
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+    [record.permissionMode, record.projectBotId].every(optionalId) &&
     isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
     (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
     (record.providerContextBoundary === undefined ||

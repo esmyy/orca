@@ -1,4 +1,5 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
+import { clearConversationView } from '../conversations/conversation-navigation'
 import { Fragment } from 'react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -193,6 +194,7 @@ export function BotChatTreeGroup({
   workspaceId,
   chat,
   unfolded,
+  current = false,
   limit = CHATS_TAB_FIRST_WORKERS,
   onFold,
   loadMore,
@@ -202,7 +204,7 @@ export function BotChatTreeGroup({
   workspaceId?: string
   chat: BotChatTreeChat
   hidePerson?: boolean
-  /** The panel's own fold, apart from the sidebar's; null for a search's chat hit, which lists no workers. */
+  current?: boolean
   unfolded: boolean | null
   limit?: number
   onFold: (open: boolean, limit: number) => void
@@ -225,7 +227,10 @@ export function BotChatTreeGroup({
   const { workers, more, read } = chatsTabWorkers(chat, limit)
   const source = isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
   // A side chat has no title until its first turn.
-  const title = chat.title || t('bots.chats.untitled', 'New chat')
+  const title =
+    chat.origin === 'home' && !chat.homeOf
+      ? t('bots.chats.home', 'Home Chat')
+      : chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')
   const label = useBotChatLabel(chat, title)
   const toggleFold = (): void => {
@@ -242,21 +247,25 @@ export function BotChatTreeGroup({
     onFold(true, next)
   }
   // A press only opens the chat, the open one too; the chevron alone folds. A double-click opens once.
+  const showChat = () => {
+    clearConversationView()
+    openWorkspaceChatRow(bot, chat, workspaceId)
+  }
   const pressRow = (event: { detail: number }): void => {
     if (event.detail <= 1) {
-      openWorkspaceChatRow(bot, chat, workspaceId)
+      showChat()
     }
   }
   return (
     <div className="flex flex-col">
-      <BotChatContextMenu
-        bot={bot}
-        chat={chat}
-        onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
-      >
-        <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent has-focus-visible:bg-accent has-[[data-chat-menu]_[data-state=open]]:bg-accent">
+      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => showChat()}>
+        <div
+          data-current={current || undefined}
+          className="data-[current=true]:bg-accent group/bot-chat relative flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent has-focus-visible:bg-accent has-[[data-chat-menu]_[data-state=open]]:bg-accent"
+        >
           <button
             type="button"
+            aria-current={current || undefined}
             aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
               .filter(Boolean)
               .join(' · ')}
@@ -299,11 +308,7 @@ export function BotChatTreeGroup({
                 fold={foldable ? { open, name: title, onToggle: toggleFold } : null}
                 menu={
                   botChatHasMenu(chat) ? (
-                    <BotChatMoreButton
-                      bot={bot}
-                      chat={chat}
-                      onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
-                    />
+                    <BotChatMoreButton bot={bot} chat={chat} onOpen={() => showChat()} />
                   ) : null
                 }
               />

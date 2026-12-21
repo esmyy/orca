@@ -10,6 +10,7 @@ export type AgentSessionRecordIdentity = Pick<
   AgentSessionRecord,
   | 'sessionId'
   | 'location'
+  | 'projectBotId'
   | 'provider'
   | 'accountHome'
   | 'options'
@@ -32,6 +33,7 @@ export function agentSessionRecordIdentityFields(
     schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
     sessionId: identity.sessionId,
     location: identity.location,
+    ...(identity.projectBotId ? { projectBotId: identity.projectBotId } : {}),
     provider: identity.provider,
     accountHome: identity.accountHome,
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),

@@ -40,7 +40,7 @@ export function createBotProviderSwitchSync(
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
-    if (source === 'default-follow') {
+    if (source === 'default-follow' || source === 'conversation') {
       if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
         return
       }

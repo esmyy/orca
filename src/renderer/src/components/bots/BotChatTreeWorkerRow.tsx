@@ -1,12 +1,20 @@
 // One worker under its chat in the Chats tab, one line; or a search's worker hit, its chat on line 2.
-import { CircleX } from 'lucide-react'
+import {
+  clearConversationView,
+  useFrontTab,
+  useConversationView
+} from '../conversations/conversation-navigation'
+import { openConversation } from '../conversations/conversation-links'
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
+import { useBotNavigation } from './bot-navigation'
+import { CircleX, GitBranch } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botTarget } from '@/lib/bot-hosts'
+import { botTarget, botRefKey } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
@@ -126,7 +134,7 @@ export function botChatTreeWorkerRunning(worker: BotChatTreeWorker): boolean {
 export function botChatTreeWorkerOpen(
   bot: Bot,
   worker: BotChatTreeWorker
-): (() => void) | undefined {
+): (() => void | boolean | Promise<boolean>) | undefined {
   const { run, dispatchId, worktreeId } = worker
   if (run) {
     return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
@@ -176,7 +184,9 @@ export function BotChatTreeWorkerRow({
   const hostId = parsedHost?.kind === 'runtime' ? parsedHost.id : undefined
   const host = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const worktreeBranch = useAppStore((state) =>
-    worker.worktreeId ? (findWorktreeById(state, worker.worktreeId)?.branch ?? null) : null
+    worker.worktreeId
+      ? (findWorktreeById(state, worker.worktreeId, hostId ?? bot.hostId)?.branch ?? null)
+      : null
   )
   // The chat, a note or host comes first, so it survives truncation.
   const line2 = [
@@ -187,11 +197,39 @@ export function BotChatTreeWorkerRow({
   ]
     .filter(Boolean)
     .join(' · ')
+  const navigation = useBotNavigation()
+  const branch = (worker.branch || worktreeBranch)?.replace(/^refs\/heads\//, '')
+  const draft = useConversationView((view) => view.draft)
+  const onWorkspace =
+    !draft &&
+    navigation &&
+    navigation.workspaceId !== navigation.homeId &&
+    navigation.workspaceId === worker.worktreeId &&
+    (navigation.hostId ?? LOCAL_EXECUTION_HOST_ID) === (hostId ?? bot.hostId)
+  const session = worker.paneKey ? chatPaneKeySessionId(worker.paneKey) : null
+  const front = useFrontTab(!!onWorkspace && !!session)
+  const current = onWorkspace && (!session || front?.entityId === session)
   const { dispatchId, worktreeId } = worker
   // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
   const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
   const stop = found && worker.state !== 'needs-you' ? found : null
-  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const launch = botChatTreeWorkerOpen(bot, worker)
+  const openWorker = launch
+    ? () => {
+        if (navigation && worktreeId && !worker.run) {
+          void openConversation(
+            { kind: 'bot', key: botRefKey(bot) },
+            worktreeId,
+            hostId ?? bot.hostId,
+            session ?? undefined,
+            launch
+          )
+          return
+        }
+        clearConversationView()
+        void launch()
+      }
+    : undefined
   const onOpen =
     openWorker && onAfterOpen
       ? () => {
@@ -202,6 +240,7 @@ export function BotChatTreeWorkerRow({
   const running = botChatTreeWorkerRunning(worker)
   return (
     <WorkerActivityRow
+      current={!!current}
       dispatchId={dispatchId ?? ''}
       title={worker.title}
       dot={null}
@@ -230,6 +269,11 @@ export function BotChatTreeWorkerRow({
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>
+        ) : navigation && branch ? (
+          <span className="flex items-center gap-1 text-2xs text-muted-foreground">
+            <GitBranch className="size-3 shrink-0" />
+            <span className="truncate">{branch}</span>
+          </span>
         ) : null
       }
       onOpen={onOpen}

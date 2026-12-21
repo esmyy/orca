@@ -46,6 +46,7 @@ export type WorkerActivityRowProps = {
   /** Set by a row that draws its own state, time and line 2 rather than reading a host record. */
   icon?: React.ReactNode
   meta?: React.ReactNode
+  current?: boolean
   /** Line 2; null for none. */
   detail?: React.ReactNode
   agent?: string
@@ -133,13 +134,16 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
+        data-current={props.current || undefined}
         className={cn(
           'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
+          props.current && 'bg-accent',
           props.nested && 'relative'
         )}
       >
         <HoverCardTrigger asChild {...placement.trigger}>
           <ActivityRowButton
+            aria-current={props.current || undefined}
             disabled={!props.onOpen}
             onClick={props.onOpen}
             nested={props.nested}

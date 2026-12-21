@@ -17,7 +17,6 @@ import { cn } from '@/lib/class-names'
 import * as group from '../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
@@ -33,9 +32,7 @@ import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from './lazy-bot-dialogs'
 import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
-import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import * as pending from '../sidebar/worktree-list/navigation/pending-reveal-inputs'
-import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
@@ -135,23 +132,12 @@ export function SidebarBotsSectionContent({
     activeWorkspaceId: botWorkspaceId,
     activeGroupId
   })
-  const onShortcutWorkersChange = useBotWindowShortcutTargetsSync(windowScoped, entries, collapsed)
+  useBotWindowShortcutTargetsSync(windowScoped, entries, collapsed)
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
   }
-  const collapseAll = useBotCollapseAll(arranged, savedEntries)
   pending.useDropInactiveBotsReveal()
-  // Remember the line at fold time, even if its row hasn't mounted yet.
-  const toggleAll = (): void => {
-    if (!collapseAll?.allCollapsed) {
-      pending.cancelBotsReveal()
-      for (const { homeId, lineId } of pending.readActiveBotWorkerLines(savedEntries)) {
-        observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(homeId)), lineId, true)
-      }
-    }
-    collapseAll?.toggle()
-  }
   const drag = useBotSidebarReorder(
     entries,
     listRef,
@@ -162,7 +148,6 @@ export function SidebarBotsSectionContent({
   const showNoFolder =
     draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
-  const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
@@ -229,7 +214,6 @@ export function SidebarBotsSectionContent({
             collapseLabel={collapseLabel}
             preview={summarizeBotPreview(facts)}
             toggleBots={toggleBots}
-            collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
             facts={facts}
             onOpenBot={onOpenBot}
@@ -356,9 +340,6 @@ export function SidebarBotsSectionContent({
                           isActive: isActiveHome(entry.bot, entry.home.id),
                           onOpen: onOpenBot,
                           drag: entryDrag,
-                          alwaysExpanded: onlyBot,
-                          ignoreSleepingWorkers: tabScoped,
-                          onShortcutWorkersChange,
                           ...rename,
                           selection: selectionForEntry(entry)
                         }

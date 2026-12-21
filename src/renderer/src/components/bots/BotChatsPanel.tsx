@@ -1,4 +1,7 @@
-// A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
+// The bot's chat list, including direct branch navigation on the workspace page.
+import { BotProjectChats } from '../conversations/WorkspaceList'
+import { useBotNavigation } from './bot-navigation'
+import type { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -25,7 +28,7 @@ import {
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { openBotSession } from './bot-session-open'
-import { BotChatTreeGroup } from './BotChatTreeGroup'
+import { BotChatNavigationRows } from './BotChatNavigationRows'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
@@ -89,10 +92,12 @@ export default function BotChatsPanel(): React.JSX.Element | null {
 
 export function BotChatsTab({
   bot,
-  workspaceId
+  workspaceId,
+  linked
 }: {
   bot: Bot
   workspaceId?: string
+  linked?: ReturnType<typeof useBotSidebarEntryWorkspaces>
 }): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
@@ -106,7 +111,17 @@ export function BotChatsTab({
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
-  const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
+  const navigation = useBotNavigation()
+  const chats = useMemo(() => {
+    const ordered = orderChatsTab(tree.chats)
+    if (navigation) {
+      ordered.sort(
+        (a, b) =>
+          Number(b.origin === 'home' && !b.closed) - Number(a.origin === 'home' && !a.closed)
+      )
+    }
+    return ordered
+  }, [tree.chats, navigation])
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
     () => [
@@ -154,12 +169,6 @@ export function BotChatsTab({
   }
   const clearLabel = t('bots.search.clear', 'Clear search')
   const home = bot.chatSessionId
-  // The panel's own folds, apart from the sidebar's: every chat starts folded here.
-  const [workers, setWorkers] = useState<ReadonlyMap<string, { open: boolean; limit: number }>>(
-    () => new Map()
-  )
-  const fold = (chatId: string, open: boolean, limit: number): void =>
-    setWorkers((current) => new Map(current).set(chatId, { open, limit }))
   const { hostId, id: botId } = bot
   // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
   // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
@@ -308,19 +317,18 @@ export function BotChatsTab({
                   : t('bots.chats.noneFromYou', 'No chats from you.')}
               </p>
             ) : null}
-            {chatHits.map(({ chat }) => (
-              <BotChatTreeGroup
-                key={chat.chatId}
-                bot={bot}
-                workspaceId={workspaceId}
-                chat={chat}
-                hidePerson={!entries || pick.kind !== 'everyone'}
-                unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                limit={workers.get(chat.chatId)?.limit}
-                onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                loadMore={tree.loadMore}
-              />
-            ))}
+            {linked && (own || pick.kind === 'everyone') && (
+              <BotProjectChats bot={bot} query={query} />
+            )}
+            <BotChatNavigationRows
+              bot={bot}
+              workspaceId={workspaceId}
+              tree={tree}
+              chatHits={chatHits}
+              hidePerson={!entries || pick.kind !== 'everyone'}
+              searching={searching}
+              linked={!searching && pick.kind === 'everyone' && !offline ? linked : undefined}
+            />
             {workerHits.length > 0 ? (
               <>
                 <div className={HEADING}>{t('bots.chats.workers', 'Workers')}</div>
@@ -357,6 +365,7 @@ export function BotChatsTab({
             {!searching &&
             !noneFromPick &&
             tree.state === 'ready' &&
+            !linked?.workspaces.length &&
             (onlyHome || chats.length === 0) ? (
               <div className={cn(NOTE, onlyHome && 'pl-8')}>
                 <p>

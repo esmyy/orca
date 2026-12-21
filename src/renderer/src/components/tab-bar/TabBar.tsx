@@ -1,3 +1,13 @@
+import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
+import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useLiveTabLabel } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
+import { useBotNavigation } from '../bots/bot-navigation'
+import { useConversationView } from '../conversations/conversation-navigation'
+import { ProjectContext } from '../conversations/projects'
+import { ProjectHome, BranchTitle } from '../conversations/ConversationTitle'
+import { toggleBotHome } from '../bots/bot-home-return'
+import { Button } from '@/components/ui/button'
+import { House } from 'lucide-react'
 import React, { useCallback, useMemo } from 'react'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
@@ -58,6 +68,24 @@ function useTabBarSurfaceRef(
   )
 }
 
+function CurrentChatTitle({
+  tab
+}: {
+  tab: NonNullable<TabBarProps['agentSessionTabs']>[number]
+}): React.JSX.Element {
+  const naming = useStructuredChatTabNaming(tab)
+  const label = useLiveTabLabel(tab.id, tab.label)
+  const title = tab.customLabel ?? naming.name ?? label
+  return (
+    <span
+      className="mx-2 min-w-0 max-w-[40%] self-center truncate text-xs text-muted-foreground"
+      title={title}
+    >
+      {title}
+    </span>
+  )
+}
+
 function TabBarInner(props: TabBarProps): React.JSX.Element {
   const t = useTranslate()
   const { worktreeId, groupId, onPinFile } = props
@@ -65,15 +93,39 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const botGroup = useBotGroupForWorkspace(worktreeId)
   useSharedBotHosts()
   const createMenu = useTabBarCreateMenuShell()
+  const navigation = useBotNavigation()
+  const project = React.useContext(ProjectContext)
+  const recent = useConversationView((v) => v.scope?.kind === 'recent')
+  const scoped = navigation?.workspaceId === worktreeId ? navigation : null
+  const bots = useWorkspaceAgents(worktreeId)
+  const hostlessLocal = useHostlessChatsAreLocal(bots, worktreeId)
+  // Keep the underlying sessions mounted for drafts and running work.
+  const visibleSessions = useMemo(() => {
+    if (recent || project || (scoped && scoped.homeId !== worktreeId)) {
+      return []
+    }
+    if (!scoped || scoped.homeId !== worktreeId) {
+      return props.agentSessionTabs
+    }
+    return props.agentSessionTabs?.filter(
+      (tab) =>
+        isBotHomeTab(tab, scoped.bot) || !isHostedBotChatTab(tab, scoped.bot, () => hostlessLocal)
+    )
+  }, [recent, project, scoped, worktreeId, props.agentSessionTabs, hostlessLocal])
+  const currentChat =
+    (scoped || project || recent) &&
+    props.activeTabType === 'agent-session' &&
+    props.agentSessionTabs?.find(
+      (tab) => tab.id === props.activeTabId && !visibleSessions?.includes(tab)
+    )
   const projectedItems = useTabBarItemProjection({
-    props,
+    props: { ...props, agentSessionTabs: visibleSessions },
     resolvedGroupId: runtime.resolvedGroupId,
     unifiedTabs: runtime.unifiedTabs,
     unifiedTabByVisibleId: runtime.unifiedTabByVisibleId,
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
     statusByRelativePath: runtime.statusByRelativePath
   })
-  const bots = useWorkspaceAgents(worktreeId)
   // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
   const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null
@@ -82,7 +134,6 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   // Each chat asks for the bot on its own host, as its row does, so a mixed-host group never borrows another's Home.
   // Null on a strip no bot calls home (any Git worktree, bots off), which then skips the walk over its tabs.
   // A tab saved without a host joins the lookup only once this app's records own the workspace.
-  const hostlessLocal = useHostlessChatsAreLocal(bots, worktreeId)
   const homeBotFor = useMemo(
     () => homeBotLookupFor(bots, worktreeId, () => hostlessLocal),
     [bots, worktreeId, hostlessLocal]
@@ -177,6 +228,19 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
+  const actions =
+    scoped && pinnedHomeId
+      ? {
+          ...itemActions,
+          activateAgentSession: (id: string) => {
+            if (id === pinnedHomeId) {
+              toggleBotHome(scoped, () => itemActions.activateAgentSession(id))
+            } else {
+              itemActions.activateAgentSession(id)
+            }
+          }
+        }
+      : itemActions
   return renderTabBarSurface(
     {
       props,
@@ -192,7 +256,27 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       tabStripNavigation,
       tabStripDragScroll,
       activeClientHostedBrowserRowId,
-      itemActions,
+      itemActions: actions,
+      chatTitle:
+        scoped && scoped.homeId !== worktreeId ? (
+          <BranchTitle navigation={scoped} />
+        ) : currentChat ? (
+          <CurrentChatTitle tab={currentChat} />
+        ) : null,
+      homeShortcut:
+        project && props.isFocused !== false ? (
+          <ProjectHome project={project} />
+        ) : scoped && !pinnedHomeId && props.isFocused !== false ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="titlebar-no-drag my-auto ml-tab-strip-inset h-pill min-w-0 max-w-28"
+            onClick={() => toggleBotHome(scoped)}
+          >
+            <House className="size-3.5 shrink-0" />
+            <span className="truncate">{t('bots.chats.home', 'Home Chat')}</span>
+          </Button>
+        ) : null,
       surfaceRef,
       bot,
       sharedBot: sharedBot ? { ownerAgents, hostShells } : null,

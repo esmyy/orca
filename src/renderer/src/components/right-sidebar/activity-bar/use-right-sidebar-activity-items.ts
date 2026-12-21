@@ -35,6 +35,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
+import { useBotNavigation } from '../../bots/bot-navigation'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -107,6 +108,7 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
+  const hasNavigator = useBotNavigation() !== null
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
@@ -197,19 +199,23 @@ export function useRightSidebarActivityItems({
   const visibleItems = useMemo(
     () =>
       withDistinctPluginPanelNames(
-        getVisibleRightSidebarActivityItems(activityItems, {
-          hasProjectOverview,
-          isFolder,
-          isFolderWorkspace,
-          hasRemoteHost,
-          isBot,
-          isGroupHome,
-          hasChatWorkers
-        }),
+        getVisibleRightSidebarActivityItems(
+          hasNavigator ? activityItems.filter((item) => item.id !== 'bot-chats') : activityItems,
+          {
+            hasProjectOverview,
+            isFolder,
+            isFolderWorkspace,
+            hasRemoteHost,
+            isBot,
+            isGroupHome,
+            hasChatWorkers
+          }
+        ),
         (item) => activityItemStatus(item, checksStatus)
       ),
     [
       activityItems,
+      hasNavigator,
       hasProjectOverview,
       isFolder,
       isFolderWorkspace,

@@ -236,6 +236,13 @@ export const BOT_METHODS = [
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
+      if (params.opening) {
+        if (botShareScopeOf(context) || bot.paused) {
+          throw new Error('bot_chat_unavailable')
+        }
+        const { startConversation } = await import('../../../bots/start-conversation')
+        return startConversation(runtime, onAgent, params.opening)
+      }
       const share = botShareScopeOf(context)
       if (share) {
         // A teammate picks from the agents the owner's + menu offers, and no other.

@@ -28,7 +28,7 @@ import {
   wakeUpChildWork
 } from './structured-agent-session-provider-switch-owed-work'
 
-export type ProviderSwitchSource = 'explicit' | 'default-follow'
+export type ProviderSwitchSource = 'explicit' | 'default-follow' | 'conversation'
 
 export type ProviderSwitchedHook = (
   record: AgentSessionRecord,
@@ -206,11 +206,15 @@ export async function commitProviderSwitchOnRecord(
   const [fromModelLabel, toModelLabel] = hasHistory
     ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
     : [undefined, undefined]
+  const conversationOnly =
+    target.source !== 'default-follow' &&
+    (target.changedBy?.via === 'composer' || (!target.source && !target.changedBy?.via))
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
       provider: target.provider,
+      ...(conversationOnly ? { conversationOnly: true } : {}),
       accountHome: target.accountHome,
       options: target.options,
       permissionMode: target.permissionMode,
@@ -266,7 +270,12 @@ export async function commitProviderSwitchOnRecord(
           : undefined
       const typedBy =
         target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
-      await context.deps.onProviderSwitched(updated, record.provider, typedBy, target.source)
+      await context.deps.onProviderSwitched(
+        updated,
+        record.provider,
+        typedBy,
+        conversationOnly ? 'conversation' : target.source
+      )
     } catch (error: unknown) {
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }

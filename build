@@ -1,0 +1,52 @@
+#!/bin/sh
+# Build Orca for this Mac and open the local app unless requested otherwise.
+set -eu
+cd "$(dirname "$0")"
+
+if [ "$(uname -s)" != Darwin ]; then
+  echo "Building Orca.app requires macOS and Xcode." >&2
+  exit 1
+fi
+
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --no-open ]; }; then
+  echo "Usage: ./build [--no-open]" >&2
+  exit 2
+fi
+
+if ! command -v cargo >/dev/null 2>&1; then
+  export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+fi
+if ! cargo --version >/dev/null 2>&1 || ! rustc --version >/dev/null 2>&1; then
+  echo "Building orca-terminal-host requires Rust and Cargo. Install stable Rust from https://rustup.rs/ and retry ./build." >&2
+  exit 1
+fi
+
+node_major=$(node -p "require('./package.json').engines.node")
+pnpm_package=$(node -p "require('./package.json').packageManager.split('+')[0]")
+exec npx --yes --prefer-offline -p "node@$node_major" -p "$pnpm_package" -- sh -eu -c '
+  if [ ! -x node_modules/.bin/electron-builder ]; then
+    pnpm install --frozen-lockfile
+  fi
+  if [ ! -d mobile/node_modules ]; then
+    pnpm -C mobile install --frozen-lockfile
+  fi
+
+  arch=$(node -p process.arch)
+  pnpm run build:mac dmg zip "--$arch" --publish never
+  app="dist/mac-$arch/Orca.app"
+  if [ "$arch" = x64 ]; then
+    app="dist/mac/Orca.app"
+  fi
+  dmg="dist/orca-macos-$arch.dmg"
+  if [ ! -d "$app" ] || [ ! -f "$dmg" ]; then
+    echo "Expected $app and $dmg after packaging." >&2
+    exit 1
+  fi
+  printf "%s\n" "$PWD/$app" "$PWD/$dmg"
+  if [ "${1:-}" = --no-open ] || [ "${ORCA_BACKGROUND_LAUNCH:-}" = 1 ]; then
+    exit 0
+  fi
+
+  swift config/scripts/desktop-distribution/macos/quit-orca.swift
+  open "$PWD/$app"
+' build "$@"

@@ -2,6 +2,8 @@ import type { StructuredAgentSessionFirstMessage } from '../../../../shared/agen
 import type { reserveRequestFor } from './structured-agent-session-attach'
 
 export type StructuredAgentSessionCreateOptions = {
+  /** Host-only role preset, independent of workspace ownership. */
+  projectBotId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   /** Saved with the record as the user's own name, so automatic naming never runs for it. */
   userConversationName?: string

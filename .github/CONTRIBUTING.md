@@ -14,6 +14,16 @@ pnpm -C mobile install --frozen-lockfile   # mobile/ has its own lockfile; build
 pnpm dev
 ```
 
+After installing dependencies, run `./dev` from the repository root on macOS or Linux. The shortcut uses `npx` to run `pnpm dev` with the Node major and pnpm version declared in `package.json`. The first run may download those tools.
+
+On macOS, install full Xcode and a stable Rust toolchain with Cargo to build the native terminal host. The minimal [rustup](https://rustup.rs/) profile is sufficient. Run `./build` to package the current checkout for this Mac. It checks Cargo on `PATH` and in the user Cargo bin directory before compiling. It uses the same Node and pnpm versions as `./dev`, installs missing desktop and mobile dependencies from their lockfiles, and prints the app and DMG paths under `dist/`.
+
+Once packaging succeeds and both outputs exist, `./build` asks macOS to quit any running packaged Orca, including the official app and previous local builds. It waits up to 30 seconds for them to exit before opening the new app directly from `dist/`. If quitting is declined or times out, the script stops without forcing an exit. The installed copy stays in place.
+
+Packaged builds share the standard Orca profile. Use `./build --no-open` to check compatibility before running an older build. Failed builds, `--no-open` and `ORCA_BACKGROUND_LAUNCH=1` leave running apps alone.
+
+For updates to this fork, follow the [custom build update policy](../docs/agents-md-refs/custom-updates.md) to carry local changes onto the corresponding stable release.
+
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.

@@ -1,4 +1,15 @@
-import { memo, Suspense, useCallback, useRef, useState } from 'react'
+import {
+  useConversationView,
+  useConversationRoute
+} from '../components/conversations/conversation-navigation'
+import { ProjectContext, useCurrentProject } from '../components/conversations/projects'
+import {
+  BotNavigationContext,
+  useActiveBotNavigation,
+  useBotNavigation
+} from '@/components/bots/bot-navigation'
+import { botRefKey } from '@/lib/bot-hosts'
+import { memo, Suspense, useContext, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -29,6 +40,8 @@ import type { FloatingWorkspacePanelState } from '../components/floating-termina
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
 
+const ConversationDraft = lazy(() => import('../components/conversations/ConversationDraft'))
+const BotNavigator = lazy(() => import('../components/bots/BotNavigator'))
 const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
 const WorktreeCreationPanel = lazy(
   () => import('../components/worktree-creation/WorktreeCreationPanel')
@@ -125,10 +138,36 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
   )
 }
 
-export function AppWorkspaceShell(props: {
+type WorkspaceShellProps = {
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
-}): React.JSX.Element {
+}
+
+export function AppWorkspaceShell(props: WorkspaceShellProps): React.JSX.Element {
+  const { layout } = props
+  const view = useConversationRoute()
+  const navigation = useActiveBotNavigation(
+    (layout.terminalWorkbenchVisible || (!!view.draft && layout.activeView === 'terminal')) &&
+      layout.showRightSidebarControls &&
+      !layout.creationLayoutActive
+  )
+  const project = useCurrentProject(
+    !navigation &&
+      !layout.creationLayoutActive &&
+      layout.activeView === 'terminal' &&
+      (!!view.draft || layout.showRightSidebarControls),
+    view.scope
+  )
+  return (
+    <ProjectContext.Provider value={project}>
+      <BotNavigationContext.Provider value={navigation}>
+        <WorkspaceShellContent {...props} />
+      </BotNavigationContext.Provider>
+    </ProjectContext.Provider>
+  )
+}
+
+function WorkspaceShellContent(props: WorkspaceShellProps): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
@@ -156,7 +195,21 @@ export function AppWorkspaceShell(props: {
   // never cross the card edge; the rounded card starts cleanly below the header row.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
-  const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
+  const navigation = useBotNavigation()
+  const project = useContext(ProjectContext)
+  const draft = useConversationView((view) => view.draft)
+  const composing = draft && layout.activeView === 'terminal' && !layout.creationLayoutActive
+  const recent =
+    useConversationView((view) => view.scope?.kind === 'recent') &&
+    layout.activeView === 'terminal' &&
+    !layout.creationLayoutActive
+  const panelKey = recent
+    ? 'recent'
+    : navigation
+      ? botRefKey(navigation.bot) + navigation.homeId
+      : project?.key
+  const connectedToRightSidebar =
+    layout.showRightSidebarControls && (layout.rightSidebarOpen || !!panelKey)
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
   const [hasOpenedRightSidebar, setHasOpenedRightSidebar] = useState(layout.rightSidebarOpen)
   if (layout.rightSidebarOpen && !hasOpenedRightSidebar) {
@@ -264,7 +317,9 @@ export function AppWorkspaceShell(props: {
                   }
                 >
                   {layout.shouldMountTerminalWorkbench ? (
-                    <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
+                    <TerminalWorkbenchContainer
+                      isVisible={layout.terminalWorkbenchVisible && !composing}
+                    >
                       <Suspense fallback={null}>
                         <RecoverableRenderErrorBoundary
                           boundaryId="terminal.workbench"
@@ -292,7 +347,11 @@ export function AppWorkspaceShell(props: {
                         'Retry the page or navigate to another Orca surface.'
                       )}
                     >
-                      <ActivePage layout={layout} />
+                      {composing ? (
+                        <ConversationDraft key={draft.serial} draft={draft} />
+                      ) : (
+                        <ActivePage layout={layout} />
+                      )}
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
                   <SharedBotPendingPageHost />
@@ -301,26 +360,45 @@ export function AppWorkspaceShell(props: {
             </div>
           </div>
         </div>
+        {panelKey ? (
+          <RecoverableRenderErrorBoundary
+            boundaryId="bot-navigation"
+            surface="right-sidebar"
+            resetKey={panelKey}
+            title={t('bots.chats.readFailed', "Couldn't read this bot's chats.")}
+          >
+            <Suspense fallback={null}>
+              <BotNavigator
+                key={panelKey}
+                project={project}
+                navigation={navigation}
+                recent={recent}
+              />
+            </Suspense>
+          </RecoverableRenderErrorBoundary>
+        ) : null}
         {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
         {shouldMountRightSidebar ? (
-          <RightSidebarLazyHost layout={layout}>
-            <RecoverableRenderErrorBoundary
-              boundaryId="right-sidebar"
-              surface="right-sidebar"
-              resetKey={
-                layout.rightSidebarTab === 'explorer'
-                  ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
-                  : layout.rightSidebarTab
-              }
-              title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
-              description={t(
-                'auto.App.8d1e160ed1',
-                'Retry the sidebar or switch tabs to reload this surface.'
-              )}
-            >
-              <RightSidebar />
-            </RecoverableRenderErrorBoundary>
-          </RightSidebarLazyHost>
+          <div className={composing && !draft.tools ? 'hidden' : 'contents'}>
+            <RightSidebarLazyHost layout={layout}>
+              <RecoverableRenderErrorBoundary
+                boundaryId="right-sidebar"
+                surface="right-sidebar"
+                resetKey={
+                  layout.rightSidebarTab === 'explorer'
+                    ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
+                    : layout.rightSidebarTab
+                }
+                title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
+                description={t(
+                  'auto.App.8d1e160ed1',
+                  'Retry the sidebar or switch tabs to reload this surface.'
+                )}
+              >
+                <RightSidebar />
+              </RecoverableRenderErrorBoundary>
+            </RightSidebarLazyHost>
+          </div>
         ) : null}
         {/* Why: outside the content column so the parked launcher stays above the right sidebar too; hide while Settings is shown (unless open) so it never covers Settings switches. */}
         {floatingWorkspace.showToggleButton &&

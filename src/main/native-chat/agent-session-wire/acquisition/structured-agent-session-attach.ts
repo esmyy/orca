@@ -231,11 +231,13 @@ export function reserveRequestFor(input: {
   fingerprint: string
   now: number
   models?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['models']
+  projectBotId?: string
   userConversationName?: string
 }): Parameters<AgentSessionRecordStore['reserveOwner']>[0] {
   const { params, authority } = input
   return {
     sessionId: input.sessionId,
+    ...(input.projectBotId ? { projectBotId: input.projectBotId } : {}),
     location: params.location,
     provider: params.provider,
     accountHome: params.accountHome,

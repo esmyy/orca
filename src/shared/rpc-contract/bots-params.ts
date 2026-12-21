@@ -1,3 +1,4 @@
+import { BotLaunchSchema } from '../bots/bot-launch'
 import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -148,6 +149,23 @@ export const BotRoster = lazyZodSchema(() =>
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: z.enum(BOT_AGENTS).optional(),
+    opening: z
+      .object({
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(128 * 1024),
+        launch: BotLaunchSchema.optional(),
+        project: z
+          .object({
+            workspaceId: z.string().min(1).max(8192),
+            repoId: z.string().min(1).max(1024),
+            branch: z.string().max(1024)
+          })
+          .optional()
+      })
+      .optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )

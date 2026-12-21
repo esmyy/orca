@@ -1,3 +1,4 @@
+import { ConversationShortcuts, ProjectList } from '../conversations/ProjectList'
 import React, { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -260,22 +261,27 @@ function Sidebar({
             botsShown={botsShown || threadsShown}
             collapsed={projectsCollapsed}
           >
-            <WorktreeListGate
-              visible={sidebarOpen && !projectsCollapsed}
-              scrollOffsetRef={worktreeScrollOffsetRef}
-              scrollAnchorRef={worktreeScrollAnchorRef}
-              workspaceBoardOpen={workspaceBoardOpen}
-              onWorktreeCardClick={closeWorkspaceBoard}
-              // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
-              {...(workspaceBoardAvailable
-                ? {
-                    onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
-                  }
-                : {})}
-              projectsCollapseTarget={collapseTarget}
-            />
+            <ProjectList
+              full={workspaceBoardOpen || isPairedWebClientWindow()}
+              onOpen={closeWorkspaceBoard}
+            >
+              <WorktreeListGate
+                visible={sidebarOpen && !projectsCollapsed}
+                scrollOffsetRef={worktreeScrollOffsetRef}
+                scrollAnchorRef={worktreeScrollAnchorRef}
+                workspaceBoardOpen={workspaceBoardOpen}
+                onWorktreeCardClick={closeWorkspaceBoard}
+                // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
+                {...(workspaceBoardAvailable
+                  ? {
+                      onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
+                    }
+                  : {})}
+                projectsCollapseTarget={collapseTarget}
+              />
+            </ProjectList>
           </SidebarProjectsListSlot>
           {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
           {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
@@ -346,6 +352,10 @@ function Sidebar({
                       {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
                         <SidebarNav projectScoped={false} />
                       )}
+                      {rowsMounted &&
+                        !isPairedWebClientWindow() &&
+                        sidebarBody === 'workspaces' &&
+                        !tabWindow && <ConversationShortcuts onOpen={closeWorkspaceBoard} />}
                       {sectionOrder.map((section) =>
                         rowsMounted || section === 'threads' ? sections[section] : null
                       )}

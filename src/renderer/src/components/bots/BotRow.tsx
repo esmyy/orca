@@ -1,3 +1,5 @@
+import { openBotHomeTab } from '@/lib/bot-home-open'
+import { newBotDraft } from '../conversations/conversation-navigation'
 import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
@@ -116,6 +118,18 @@ export function BotRow({
       void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
         console.warn('[ownership] Focus bot window failed:', error)
       })
+      return
+    }
+    if (
+      !bot.chatSessionId &&
+      !bot.paused &&
+      !offline &&
+      !shared &&
+      !bot.shareViewer &&
+      !isPersonWorkspaceKey(useAppStore.getState().activeWorktreeId ?? '')
+    ) {
+      onOpen()
+      newBotDraft(bot)
       return
     }
     openBotFromSidebar(bot, onOpen)
@@ -244,7 +258,8 @@ export function BotRow({
 let rowOpenClick = 0
 
 function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotWorkspace(bot, current ? { current } : undefined)
+  const open = bot.shareViewer || bot.paused ? openBotWorkspace : openBotHomeTab
+  void open(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
         onOpened()
@@ -255,7 +270,7 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
     })
 }
 
-/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
+/** Open the main chat of an owned Bot, respecting shared and popped-out windows. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1

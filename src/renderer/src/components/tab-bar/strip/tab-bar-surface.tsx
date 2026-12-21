@@ -58,6 +58,8 @@ export function renderTabBarSurface(
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
     itemActions,
+    chatTitle,
+    homeShortcut,
     surfaceRef,
     bot,
     sharedBot,
@@ -72,6 +74,8 @@ export function renderTabBarSurface(
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
+    chatTitle?: React.ReactNode
+    homeShortcut?: React.ReactNode
     itemActions: TabBarItemActions
     surfaceRef: (node: HTMLDivElement | null) => void
     /** Set in a bot's home, where the menu leads with a new chat with the bot. */
@@ -115,11 +119,13 @@ export function renderTabBarSurface(
 
   return (
     <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+      {homeShortcut}
       {pinnedCount > 0 ? (
         <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
           {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}
         </PinnedHomeTabSlot>
       ) : null}
+      {chatTitle}
       {tabStripOverflowState.hasOverflow ? (
         <Tooltip>
           <TooltipTrigger asChild>

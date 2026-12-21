@@ -1,6 +1,4 @@
-// A bot's page opens with its panel showing until the owner closes it there; Orca then remembers, per bot.
-// Leaving bots puts back how the panel was before, so other workspaces keep their own choice; that choice
-// lives in the store (and is what persists), so a restart or an unmounted sidebar cannot lose it.
+// Desktop keeps tools opt-in beside the navigator. Paired clients remember each Bot's panel.
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -107,7 +105,7 @@ export function botTabStep(
   return { tabBeforeBots: tabBeforeBots ?? previous.tab }
 }
 
-export function useBotPanelMemory(): void {
+export function useBotPanelMemory(hasNavigator = false): void {
   // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   useResetOtherBotConnectorPage(bot)
@@ -123,7 +121,17 @@ export function useBotPanelMemory(): void {
     const current = { botId, open, tab, routeRequestId }
     const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
       useAppStore.getState()
-    const step = botPanelStep(last.current, current, beforeBots, readClosed())
+    // Desktop conversation navigation already occupies the right side. Only explicit routes open tools.
+    const step: BotPanelStep = hasNavigator
+      ? {
+          beforeBots: null,
+          ...(botId &&
+          botId !== last.current.botId &&
+          routeRequestId === last.current.routeRequestId
+            ? { open: false }
+            : {})
+        }
+      : botPanelStep(last.current, current, beforeBots, readClosed())
     const tabStep = botTabStep(last.current, current, tabBeforeBots)
     last.current = current
     if (step.remember) {
@@ -143,5 +151,5 @@ export function useBotPanelMemory(): void {
         ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
       })
     }
-  }, [botId, open, tab, routeRequestId])
+  }, [botId, open, tab, routeRequestId, hasNavigator])
 }

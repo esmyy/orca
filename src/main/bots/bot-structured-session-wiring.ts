@@ -29,7 +29,7 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotTurnNotes } from './bot-turn-notes'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { sessionRoleInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -47,10 +47,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { getBotMcpWorkspaceKey } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -118,6 +115,9 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
+  // A project chat uses the selected role and skills, retaining project permissions, tools and environment.
+  const presetOf = (record: Pick<AgentSessionRecord, 'location' | 'projectBotId'>) =>
+    botOfRecord(record) ?? (record.projectBotId ? (botById(record.projectBotId) ?? null) : null)
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
     deps.lookAround.botOfLook(id) !== null
       ? 'look-around'
@@ -205,15 +205,16 @@ export function botStructuredSessionWiring(
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = ownSkills.noteSession(record)
-      const base = await botSessionInstructions(
+      const bot = ownSkills.noteSession(record) ?? presetOf(record)
+      const launch = { ...record, instructionsEachStart: eachStart }
+      return sessionRoleInstructions(
         turnContext,
-        bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
+        bot,
+        launch,
         launchDirectory,
-        linkedSkills
+        linkedSkills,
+        deps.store()
       )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
@@ -264,7 +265,7 @@ export function botStructuredSessionWiring(
       }
     },
     resolveSessionOwnSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = presetOf(record)
       return bot
         ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
             console.warn("[bots] the bot's own skills could not be read", bot.id, error)
@@ -273,11 +274,11 @@ export function botStructuredSessionWiring(
         : []
     },
     prepareSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = presetOf(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS
     },
     resolveSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = presetOf(record)
       if (!bot) {
         return NO_LINKED_SKILLS
       }

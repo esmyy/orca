@@ -2,7 +2,10 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
 import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
-import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
+import { appendBotBoundProjectInstructions } from './bot-project-session-context'
+import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { botHomeFolder, type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
 
 function startsFresh(record: BotSessionLaunch): boolean {
@@ -88,4 +91,32 @@ export async function botSessionInstructions(
     startsFresh(record) || (neverLinked && linkedSkills === null)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
+}
+
+/** Read the role files from the preset's own Home without changing the session's working directory. */
+export async function sessionRoleInstructions(
+  context: Parameters<typeof botSessionInstructions>[0],
+  bot: Bot | null,
+  record: BotSessionLaunch & Pick<AgentSessionRecord, 'projectBotId'>,
+  directory: string,
+  linkedSkills: string | null,
+  store: BotProjectRuntimeEnvStore | undefined
+) {
+  if (!record.projectBotId || !bot) {
+    const base = await botSessionInstructions(
+      context,
+      bot ? [bot] : [],
+      record,
+      directory,
+      linkedSkills
+    )
+    return appendBotBoundProjectInstructions(base, bot, store)
+  }
+  return botSessionInstructions(
+    context,
+    [bot],
+    { ...record, location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
+    botHomeFolder(bot),
+    linkedSkills
+  )
 }
